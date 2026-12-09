@@ -15,7 +15,7 @@ jobs:
       - name: Install integration dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fzf gawk
+          sudo apt-get install -y fzf gawk ripgrep
 
       - name: Install Neovim
         run: |
