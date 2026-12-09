@@ -23,7 +23,6 @@ jobs:
           curl -fsSL "https://github.com/neovim/neovim/releases/download/${nvim_version}/nvim-linux-x86_64.tar.gz" -o /tmp/nvim.tar.gz
           sudo tar -C /opt -xzf /tmp/nvim.tar.gz
           echo "/opt/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
-          echo "LUA_PATH=$GITHUB_WORKSPACE/stow/nvim/.config/nvim/lua/?.lua;$GITHUB_WORKSPACE/stow/nvim/.config/nvim/lua/?/init.lua;;" >> "$GITHUB_ENV"
 
       - name: Install ble.sh
         run: |
@@ -32,7 +31,12 @@ jobs:
 
       - name: Install Neovim plugins
         run: |
-          nvim --headless --cmd "set rtp^=$PWD/stow/nvim/.config/nvim" -u "$PWD/stow/nvim/.config/nvim/init.lua" '+Lazy! sync' '+qa'
+          # lazy.nvim discovers plugins and its lockfile via stdpath("config").
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/xdg-config"
+          mkdir -p "$XDG_CONFIG_HOME"
+          cp -a "$GITHUB_WORKSPACE/stow/nvim/.config/nvim" "$XDG_CONFIG_HOME/nvim"
+          echo "XDG_CONFIG_HOME=$XDG_CONFIG_HOME" >> "$GITHUB_ENV"
+          nvim --headless '+Lazy! restore' '+qa'
 
       - name: Application release gate
         run: bash ./tests/application_release_gate_test.sh
