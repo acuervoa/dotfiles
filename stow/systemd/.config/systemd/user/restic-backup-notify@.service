@@ -1,0 +1,6 @@
+[Unit]
+Description=Notificación local de fallo de %i
+
+[Service]
+Type=oneshot
+ExecStart=-%h/.local/bin/restic-backup-notify.sh %i

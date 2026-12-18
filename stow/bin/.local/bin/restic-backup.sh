@@ -12,23 +12,32 @@ exclude_args=(--exclude-file="$EXCLUDES")
 LOG="${XDG_STATE_HOME:-$HOME/.local/state}/restic/backup.log"
 mkdir -p -- "$(dirname -- "$LOG")"
 
+# Keep Restic's stdout/stderr and our status records in one persistent log.
+exec >>"$LOG" 2>&1
+log() { printf '%s %s\n' "$(date --iso-8601=seconds)" "$*"; }
+
 if ! mountpoint -q /mnt/Elements; then
-  echo "$(date --iso-8601=seconds) SKIP: /mnt/Elements no montado" >>"$LOG"
-  exit 0
+  log 'event=backup-result status=unavailable operation=mount-check code=75 reason=/mnt/Elements-not-mounted'
+  exit 75
 fi
 
-{
-  date --iso-8601=seconds
-  backup_rc=0
-  restic backup "$HOME" "${exclude_args[@]}" --exclude-caches --one-file-system || backup_rc=$?
-  # Registrar el resultado del backup ANTES de forget/prune: si estos fallan (set -e) o el backup
-  # falla, el último exit= del log debe ser el de esta ejecución y no el de una anterior.
-  echo "exit=$backup_rc"
-  # exit 3 = snapshot creado pero algunos archivos no se pudieron leer (permisos, etc): no fatal, seguir con forget.
-  if [[ "$backup_rc" -ne 0 && "$backup_rc" -ne 3 ]]; then
-    echo "restic backup falló (exit=$backup_rc), aborto sin prune"
-    exit "$backup_rc"
-  fi
-  restic forget --keep-weekly 8 --keep-monthly 12 --keep-yearly 2 --prune
-  echo "exit=$backup_rc"
-} >>"$LOG" 2>&1
+log 'event=operation-start operation=backup'
+backup_rc=0
+restic backup "$HOME" "${exclude_args[@]}" --exclude-caches --one-file-system || backup_rc=$?
+if [[ "$backup_rc" -eq 0 ]]; then
+  log 'event=backup-result status=success operation=backup code=0'
+else
+  status=failed
+  [[ "$backup_rc" -ne 3 ]] || status=partial
+  log "event=backup-result status=$status operation=backup code=$backup_rc retention=skipped"
+  exit "$backup_rc"
+fi
+
+log 'event=operation-start operation=forget-prune'
+retention_rc=0
+restic forget --keep-weekly 8 --keep-monthly 12 --keep-yearly 2 --prune || retention_rc=$?
+if [[ "$retention_rc" -ne 0 ]]; then
+  log "event=backup-result status=failed operation=forget-prune code=$retention_rc"
+  exit "$retention_rc"
+fi
+log 'event=backup-result status=success operation=complete code=0'

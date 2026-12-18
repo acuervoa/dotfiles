@@ -1,6 +1,7 @@
 [Unit]
 Description=Backup de $HOME via restic a /mnt/Elements
 After=network.target
+OnFailure=restic-backup-notify@restic-backup.service
 
 [Service]
 Type=oneshot
